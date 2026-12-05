@@ -20,7 +20,7 @@ const PRANKS = [
 ];
 const PRANK_IDS = new Set(PRANKS.map(p => p.id));
 
-module.exports = function ownerApi({ dataDir, actions, act, kick, isOnline, deliver, log }) {
+module.exports = function ownerApi({ dataDir, actions, act, kick, isOnline, deliver, online, log }) {
   const KEY = process.env.OWNER_KEY || '';
   const file = path.join(dataDir, 'owner.json');
   let st = { bans: {}, queue: {} };
@@ -47,6 +47,8 @@ module.exports = function ownerApi({ dataDir, actions, act, kick, isOnline, deli
       const out = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
       if (!KEY || !keyOk(req)) { out(404, { ok: false }); return true; }
       const sub = req.url.replace(/^\/(crimson-ronin\/)?__owner/, '');
+      // who is playing right now (names only), for the player tracker on the Duck Games front page
+      if (req.method === 'GET' && sub.startsWith('/online')) { let list = []; try { list = (online ? online() : []).filter(p => p && !api.isBanned(p.uid)).map(p => ({ uid: String(p.uid), name: String(p.name || '').slice(0, 40) })); } catch (e) { } out(200, { ok: true, players: list }); return true; }
       if (req.method === 'GET' && sub.startsWith('/actions')) { out(200, { ok: true, actions: LIST(), bans: Object.keys(st.bans), queued: Object.fromEntries(Object.entries(st.queue).map(([k, v]) => [k, v.length])) }); return true; }
       if (req.method !== 'POST' || !sub.startsWith('/act')) { out(404, { ok: false }); return true; }
       let body = '';

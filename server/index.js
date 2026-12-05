@@ -41,6 +41,7 @@ owner = require('./lib/owner-api')({
     { id: 'rain', label: '🌸 Cherry blossom storm', group: 'Pranks' },
   ],
   isOnline: id => net.byId.has(id),
+  online: () => [...net.byId.keys()].map(id => ({ uid: id, name: (db.players[id] || {}).name || 'Ronin' })),
   deliver: (id, item) => net.ctx.send(id, Object.assign({ t: 'owner' }, item)),
   kick(id, msg) { const c = net.byId.get(id); if (!c) return false; net.ctx.send(id, { t: 'kicked', msg }); setTimeout(() => { try { c.ws.close(); } catch (e) { } }, 200); return true; },
   // the purse lives here: change it, and tell the game if they are on so it does not save the old amount back
