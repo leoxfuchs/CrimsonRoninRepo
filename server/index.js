@@ -29,7 +29,34 @@ function flush() {
   dirty = false;
   try { store.save(SAVE, db); } catch (e) { console.warn('world save:', e.message); dirty = true; }
 }
-const net = createNet({ db, touch, log });
+let owner = null; // the owner's tools (owner dashboard -> lib/owner-api.js), set up below
+const net = createNet({ db, touch, log, isBanned: id => !!(owner && owner.isBanned(id)), onWelcome: id => owner && owner.flush(id) });
+owner = require('./lib/owner-api')({
+  dataDir: DATA, log,
+  actions: [
+    { id: 'wipemoney', label: '💸 Wipe all gold', group: 'Money', confirm: 'Set their gold (purse and bank) to zero?' },
+    { id: 'takemoney', label: '➖ Take some gold', group: 'Money', args: [{ name: 'amount', label: 'How much gold to take', type: 'number' }] },
+    { id: 'givemoney', label: '➕ Give gold', group: 'Money', args: [{ name: 'amount', label: 'How much gold to give', type: 'number' }] },
+    { id: 'shame', label: '🙇 Public shame (-25 honor)', group: 'Crimson Ronin' },
+    { id: 'rain', label: '🌸 Cherry blossom storm', group: 'Pranks' },
+  ],
+  isOnline: id => net.byId.has(id),
+  deliver: (id, item) => net.ctx.send(id, Object.assign({ t: 'owner' }, item)),
+  kick(id, msg) { const c = net.byId.get(id); if (!c) return false; net.ctx.send(id, { t: 'kicked', msg }); setTimeout(() => { try { c.ws.close(); } catch (e) { } }, 200); return true; },
+  // the purse lives here: change it, and tell the game if they are on so it does not save the old amount back
+  act(id, action, args, o) {
+    const p = db.players[id]; if (!p) return { ok: false, msg: 'No such player.' };
+    const amt = Math.max(0, Math.min(99999999, Math.floor(+args.amount || 0))), was = p.gold || 0;
+    if (action === 'wipemoney') { p.gold = 0; p.bank = 0; }
+    else if (action === 'takemoney') p.gold = Math.max(0, was - amt);
+    else if (action === 'givemoney') p.gold = Math.min(99999999, was + amt);
+    else if (action === 'shame') p.honor = Math.max(-100, (p.honor || 0) - 25);
+    else return { ok: false, msg: 'Unknown action.' };
+    touch();
+    if (net.byId.has(id)) net.ctx.send(id, { t: 'owner', kind: 'game', action, args: { gold: p.gold, bank: p.bank, honor: p.honor, amount: amt } });
+    return { msg: `Done. Gold: ${was} → ${p.gold}.` };
+  },
+});
 setInterval(() => { try { net.tick(1); } catch (e) { console.error('tick', e); } if (Date.now() - saveT > 4000) { saveT = Date.now(); flush(); } }, 1000);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { flush(); process.exit(0); });
 
@@ -56,6 +83,7 @@ function safeJoin(root, urlPath) {
 }
 
 const server = http.createServer((req, res) => {
+  if (owner.handle(req, res)) return;
   const u = req.url.split('?')[0];
   if (u === '/health' || u === '/crimson-ronin/health') {
     res.writeHead(200, { 'content-type': 'application/json' });

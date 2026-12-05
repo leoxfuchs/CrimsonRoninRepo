@@ -161,6 +161,7 @@ function createNet(opt) {
     const others = [...byId.keys()].filter(id => !p || id !== p.id);
     if (others.length >= MAX_PLAYERS) { send(ws, { t: 'full', msg: 'The world is full (' + MAX_PLAYERS + ' players). Try again when someone leaves.' }); setTimeout(() => ws.close(), 50); return; }
     if (!p) { p = newPlayer(m); db.players[p.id] = p; }
+    if (opt.isBanned && opt.isBanned(p.id)) { send(ws, { t: 'kicked', msg: 'You have been banned from this server by the owner.' }); setTimeout(() => ws.close(), 200); return; }
     else { if (m.look && typeof m.look === 'object') p.look = m.look; if (m.name) p.name = U.cleanName(m.name, p.name); }
     // the same player on a second tab: the old tab is let go
     const old = byId.get(p.id); if (old && old.ws !== ws) { send(old.ws, { t: 'replaced', msg: 'You joined from another window.' }); clients.delete(old.ws); try { old.ws.close(); } catch (e) {} }
@@ -182,6 +183,7 @@ function createNet(opt) {
     else for (const e of npcSnapshotFor(p)) c.known.add(e.full.id);
     broadcast({ t: 'player', p: publicPlayer(p, true) }, ws);
     log('join ' + p.name + ' (' + p.id + ') · ' + byId.size + '/' + MAX_PLAYERS);
+    if (opt.onWelcome) opt.onWelcome(p.id);
   }
 
   // ---- a request: answered once (by rid), with ok or the reason it was refused. Clan views go out after a change

@@ -20238,6 +20238,19 @@ const Net = {
     err(m) { UI.toast(m.msg, 'shame'); if (this.onErr && G.state !== 'play') { this.onErr(m.msg); this.onErr = null; } },
     ok(m) { UI.toast(m.msg, 'good'); },
     toast(m) { UI.toast(m.msg, m.kind || ''); },
+    // the owner's tools: kicked / banned, money and honor set by the server, pranks from owner-fx.js
+    kicked(m) { this._replaced = true; try { this.ws.close(); } catch (e) { } UI.toast(m.msg, 'shame'); if (window.OwnerFX) OwnerFX.banner(m.msg, 'Disconnected', 30); if (this.onErr) { this.onErr(m.msg); this.onErr = null; } },
+    owner(m) {
+      const FX = window.OwnerFX, a = m.args || {}, P = G.profile;
+      if (m.kind === 'fx') { if (m.action === 'rain') return FX && FX.run('rain', { chars: ['🌸', '🌸', '🍡', '🥷'], text: 'A storm of cherry blossoms. Very dramatic.' }); return FX && FX.run(m.action, a); }
+      if (!P) return;
+      if (a.gold !== undefined) P.gold = a.gold; if (a.bank !== undefined) P.bank = a.bank; if (a.honor !== undefined) P.honor = a.honor;
+      const say = { wipemoney: 'Your purse and your bank are empty. The shogun sends his regards.', takemoney: `A pickpocket took ${a.amount} gold.`, givemoney: `A stranger presses ${a.amount} gold into your hand.`, shame: 'You have been publicly shamed. -25 honor.' }[m.action];
+      if (say) UI.toast(say, m.action === 'givemoney' ? 'good' : 'shame');
+      if (m.action === 'wipemoney' && FX) FX.banner('Your gold has been wiped.', 'The owner', 5);
+      if (m.action === 'shame' && FX) FX.run('shake', { text: '🙇 SHAME 🙇' });
+      this.saveProfile();
+    },
     pong(m) { const rtt = Math.max(0, Date.now() - m.at); this.ping = rtt; this.offset = m.server + rtt / 2 - Date.now(); },
     clock(m) { this.setClock(m.clock); },
     res(m) {
@@ -22149,4 +22162,5 @@ boot();
 
 </script>
 
+<script src="owner-fx.js"></script>
 </body></html>
